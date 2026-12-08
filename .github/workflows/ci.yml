@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Both jobs are meant to be required status checks. Don't add a path filter
+  # or a job-level `if:`: a required check that never reports blocks every merge.
+
+  docs:
+    name: Docs (links, conflict markers)
+    runs-on: ${{ fromJSON(vars.USE_SELF_HOSTED_RUNNER != 'false' && github.event.repository.private && '["self-hosted","Linux"]' || '["ubuntu-latest"]') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Relative Markdown links resolve, no conflict markers
+        run: python3 .github/scripts/check_docs.py
+
+  go:
+    # The template has no Go code yet. Until a go.mod lands this only confirms
+    # there is nothing unformatted and no Go file outside a module; from then on
+    # it vets, builds and tests the module.
+    name: Go (gofmt, vet, build, test)
+    runs-on: ${{ fromJSON(vars.USE_SELF_HOSTED_RUNNER != 'false' && github.event.repository.private && '["self-hosted","Linux"]' || '["ubuntu-latest"]') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # setup-go installs into the runner tool cache, no sudo needed.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          # Nothing to cache until there is a go.sum.
+          cache: false
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted"
+            echo "::error::These files are not gofmt-formatted. Run: gofmt -w ."
+            exit 1
+          fi
+      - name: go vet, build and test
+        run: |
+          if [ ! -f go.mod ]; then
+            if [ -n "$(git ls-files '*.go')" ]; then
+              echo "::error::There are Go files but no go.mod at the repository root."
+              exit 1
+            fi
+            echo "::notice::No go.mod yet: nothing to vet, build or test."
+            exit 0
+          fi
+          go vet ./...
+          go build ./...
+          go test -race ./...
