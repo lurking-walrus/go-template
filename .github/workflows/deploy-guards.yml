@@ -1,0 +1,51 @@
+name: Deploy guards
+
+# Every merge into main can deploy to production with nobody watching
+# (lurking-walrus/infra#31). This check stops a pull request that would let an
+# unattended deploy print a secret into the Actions log. It is cheap, runs on
+# every pull request with no path filter, and reruns when a label is added or
+# removed, so it can be a required status check.
+#
+# This template deploys nothing yet. The check is here so a project made from
+# it starts with the guard: scripts/check-deploy-logs.sh already rejects shell
+# tracing, environment dumps and AWS calls that print a secret, and a deploy
+# step the project adds runs as
+#   ./scripts/guard-deploy-log.sh <deploy command>
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # A deploy that runs with nobody watching (lurking-walrus/infra#31) puts a
+  # printed secret in a log nobody reviews first.
+  deploy-log-secrets:
+    name: Deploy logs print no secrets
+    runs-on: ${{ fromJSON(vars.USE_SELF_HOSTED_RUNNER != 'false' && github.event.repository.private && '["self-hosted","Linux"]' || '["ubuntu-latest"]') }}
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check scripts and workflows for calls that print secrets
+        run: bash scripts/check-deploy-logs.sh
+
+      - name: Test the deploy log guard
+        run: bash scripts/guard-deploy-log.test.sh scripts/guard-deploy-log.sh
+
+      # A project made from this template adds one more step here with its
+      # first deploy: fail a workflow whose AWS deploy step does not run
+      # through scripts/guard-deploy-log.sh, using a pattern that matches that
+      # project's deploy commands (for example `sst deploy`, `tofu apply` or a
+      # deploy script). The step to copy is "Run every AWS deploy step through
+      # the log guard" in lurking-walrus/typescript-template's
+      # .github/workflows/deploy-guards.yml. This template deploys nothing yet,
+      # so it has no such step.
