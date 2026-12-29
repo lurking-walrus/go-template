@@ -7,10 +7,11 @@ name: Deploy guards
 # removed, so it can be a required status check.
 #
 # This template deploys nothing yet. The check is here so a project made from
-# it starts with the guard: scripts/check-deploy-logs.sh already rejects shell
+# it starts with the guard: the shared check already rejects shell
 # tracing, environment dumps and AWS calls that print a secret, and a deploy
-# step the project adds runs as
-#   ./scripts/guard-deploy-log.sh <deploy command>
+# step the project adds runs, after `uses:
+# lurking-walrus/gh-automation/actions/guard-deploy-log@<sha>`, as
+#   "$GUARD_DEPLOY_LOG" <deploy command>
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
@@ -30,22 +31,9 @@ jobs:
     runs-on: ${{ fromJSON(vars.USE_SELF_HOSTED_RUNNER != 'false' && github.event.repository.private && '["self-hosted","Linux"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Check scripts and workflows for calls that print secrets
-        run: bash scripts/check-deploy-logs.sh
-
-      - name: Test the deploy log guard
-        run: bash scripts/guard-deploy-log.test.sh scripts/guard-deploy-log.sh
-
-      # A project made from this template adds one more step here with its
-      # first deploy: fail a workflow whose AWS deploy step does not run
-      # through scripts/guard-deploy-log.sh, using a pattern that matches that
-      # project's deploy commands (for example `sst deploy`, `tofu apply` or a
-      # deploy script). The step to copy is "Run every AWS deploy step through
-      # the log guard" in lurking-walrus/typescript-template's
-      # .github/workflows/deploy-guards.yml. This template deploys nothing yet,
-      # so it has no such step.
+      # The checks come from gh-automation; this job keeps its name, so the
+      # required check does too.
+      # A project made from this template adds its own deploy commands (a
+      # script, `tofu apply`) as `extra-deploy-pattern` when the first deploy
+      # lands; `sst deploy` and `db:deploy` are already covered.
+      - uses: lurking-walrus/gh-automation/actions/deploy-guards@4012ccb4ae73fb3dbf38604f51f75c11f2938048
