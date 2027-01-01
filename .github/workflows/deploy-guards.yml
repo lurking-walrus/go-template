@@ -36,4 +36,4 @@ jobs:
       # A project made from this template adds its own deploy commands (a
       # script, `tofu apply`) as `extra-deploy-pattern` when the first deploy
       # lands; `sst deploy` and `db:deploy` are already covered.
-      - uses: lurking-walrus/gh-automation/actions/deploy-guards@4012ccb4ae73fb3dbf38604f51f75c11f2938048
+      - uses: lurking-walrus/gh-automation/actions/deploy-guards@58c3d853b7374c4697ac8d434bbd063500ba4441
